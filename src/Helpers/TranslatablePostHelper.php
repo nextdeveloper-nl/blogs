@@ -22,6 +22,22 @@ trait TranslatablePostHelper
 
     protected const MIN_COMPLETION_RATIO = 0.8;
 
+    /**
+     * Tags that identify a section, product or module. Sites filter posts by their
+     * exact value (e.g. /docs/how-to), so translations must carry them unchanged.
+     * Compared case-insensitively.
+     */
+    protected const UNTRANSLATABLE_TAGS = [
+        'how-to',
+        //  Products and how-to groups
+        'cloud', 'leadocean', 'eaglet', 'leo', 'llmocean', 'autoquill',
+        //  Platform modules
+        'accounting', 'affiliate', 'agenda', 'agreement', 'ai', 'blogs', 'commons',
+        'communication', 'crm', 'data', 'dns', 'events', 'flow', 'golf', 'i18n', 'iaas',
+        'iam', 'intelligence', 'ipaas', 'lms', 'marketplace', 'monitoring', 'options',
+        'partnership', 'pipelines', 's3', 'stay', 'support',
+    ];
+
     private ?PostTranslationService $postTranslator = null;
 
     protected function translator(): PostTranslationService
@@ -138,7 +154,8 @@ trait TranslatablePostHelper
 
     /**
      * Translates the tag list in a single call. Accepts array or scalar and
-     * always returns a clean, trimmed array (possibly empty).
+     * always returns a clean, trimmed array (possibly empty). Tags listed in
+     * UNTRANSLATABLE_TAGS are never sent to the translator and come first.
      *
      * @param  mixed  $tags
      * @return array<int, string>
@@ -162,7 +179,16 @@ trait TranslatablePostHelper
             return [];
         }
 
-        $joined = implode(',', $cleaned);
+        $isProtected = fn(string $tag): bool => in_array(strtolower($tag), self::UNTRANSLATABLE_TAGS, true);
+
+        $protected = array_values(array_filter($cleaned, $isProtected));
+        $translatable = array_values(array_filter($cleaned, fn(string $tag): bool => !$isProtected($tag)));
+
+        if (empty($translatable)) {
+            return $protected;
+        }
+
+        $joined = implode(',', $translatable);
 
         try {
             $translated = $this->translator()->translate($joined, $locale, $this->sourceLocale());
@@ -179,7 +205,9 @@ trait TranslatablePostHelper
             return $cleaned;
         }
 
-        return array_values(array_filter(array_map('trim', explode(',', $translated))));
+        $translatedTags = array_filter(array_map('trim', explode(',', $translated)));
+
+        return array_values(array_unique([...$protected, ...$translatedTags]));
     }
 
     /**
