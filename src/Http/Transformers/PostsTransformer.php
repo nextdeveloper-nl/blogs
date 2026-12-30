@@ -66,6 +66,12 @@ class PostsTransformer extends AbstractPostsTransformer
     public function includeUser(Posts $model) {
         $user = \NextDeveloper\IAM\Database\Models\Users::where('id', $model->iam_user_id)->first();
 
+        //  The author may be deleted or hidden from the caller. Passing null to the
+        //  transformer threw a TypeError and made the whole post list return 500.
+        if(!$user) {
+            return $this->null();
+        }
+
         return $this->item($user, new \NextDeveloper\IAM\Http\Transformers\PublicUsersTransformer());
     }
 }
